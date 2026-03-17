@@ -1,50 +1,95 @@
-# Welcome to your Expo app 👋
+# expo-plugins-exercise
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+Learning project: build an Expo config plugin that natively links TTF icon fonts for iOS & Android.
 
-## Get started
+## What It Does
 
-1. Install dependencies
+- Links TTF fonts to iOS (Xcode Copy Bundle Resources + `UIAppFonts`) & Android (`assets/fonts/`)
+- Patches the PostScript name embedded in each TTF to match its filename — so `fontFamily` works identically on both platforms, even when multiple fonts share the same internal name (common with fontello exports)
+- Ships a standalone script to patch fonts manually before committing
 
-   ```bash
-   npm install
-   ```
+## Project Structure
 
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
-
-```bash
-npm run reset-project
+```
+plugins/
+  withIconFont.ts          # Expo config plugin — links fonts to iOS & Android
+scripts/
+  patchFontName.ts         # Patches PostScript names in TTF files in-place
+assets/fonts/brix/
+  filled-icon-font.ttf
+  line-rounded-icon-font.ttf
+  line-square-icon-font.ttf
+src/components/brix-icons/
+  BrixFilledIcon.tsx        # <BrixFilledIcon name="home" size={24} color="#000" />
+  BrixLineRoundedIcon.tsx
+  BrixLineSquareIcon.tsx
+  IconShowcase.tsx          # Grid layout used by each tab
 ```
 
-This command will move the starter code to the **app-example** directory and create a blank **app** directory where you can start developing.
+## Getting Started
 
-## Learn more
+### 1. Patch Font Names
 
-To learn more about developing your project with Expo, look at the following resources:
+Run this once after downloading new fonts. It modifies each TTF in-place so the PostScript name matches the filename.
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+```bash
+npm run patch-fonts -- assets/fonts/brix/*.ttf
+```
 
-## Join the community
+Commit the patched TTF files.
 
-Join our community of developers creating universal apps.
+### 2. Register Fonts in the Plugin
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Add font paths to `app.config.ts`:
+
+```ts
+withIconFont(config, {
+  fonts: [
+    './assets/fonts/brix/filled-icon-font.ttf',
+    './assets/fonts/brix/line-rounded-icon-font.ttf',
+    './assets/fonts/brix/line-square-icon-font.ttf',
+  ],
+})
+```
+
+### 3. Run Prebuild
+
+```bash
+npx expo prebuild
+```
+
+The plugin copies each font to the correct native directory and registers it.
+
+### 4. Use in React Native
+
+```tsx
+import { BrixFilledIcon } from '@/components/brix-icons/BrixFilledIcon';
+
+<BrixFilledIcon name="home" size={24} color="#333" />
+```
+
+`fontFamily` maps to the filename without extension — `filled-icon-font`, `line-rounded-icon-font`, `line-square-icon-font` — on both iOS & Android.
+
+## How the Plugin Works
+
+### iOS
+
+1. `withInfoPlist` — adds each filename to `UIAppFonts` so CoreText registers the font
+2. `withXcodeProject` — copies the TTF to `ios/<AppName>/Fonts/` & adds it to Copy Bundle Resources via `IOSConfig.XcodeUtils.addResourceFileToGroup`
+
+### Android
+
+`withDangerousMod` — copies the TTF to `android/app/src/main/assets/fonts/`. React Native resolves fonts by filename on Android, so no additional registration is needed.
+
+### Why Patch the PostScript Name?
+
+iOS identifies fonts by their PostScript name (nameID 6 in the TTF `name` table), not by filename. Fontello exports all ship with PostScript name `fontello` — load 3 of them at once and only 1 is accessible. The patcher rebuilds the `name` table in memory, replacing nameIDs 1, 4 & 6 with the filename, then recomputes the table & `head.checkSumAdjustment` checksums.
+
+## Scripts
+
+| Command | Description |
+|---|---|
+| `npm run patch-fonts -- <file.ttf>` | Patch PostScript name to match filename |
+| `npx expo prebuild` | Generate native projects with fonts linked |
+| `npm run ios` | Build & run on iOS |
+| `npm run android` | Build & run on Android |
