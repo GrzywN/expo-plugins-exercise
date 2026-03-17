@@ -9,7 +9,10 @@
     "noUncheckedSideEffectImports": true,
     "paths": {
       "@/*": [
-        "./*"
+        "./src/*"
+      ],
+      "@assets/*": [
+        "./assets/*"
       ]
     }
   },
